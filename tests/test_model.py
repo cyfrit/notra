@@ -137,3 +137,24 @@ def test_from_pretrained_safetensors_and_license_metadata(tmp_path: Path) -> Non
     e1 = model.encode(wf).memory
     e2 = reloaded.encode(wf).memory
     assert torch.allclose(e1, e2, atol=1e-6)
+
+
+def test_frontend_dsp_buffers_stay_fp32_under_low_precision_cast() -> None:
+    cfg = notra_tiny_config()
+    model = NotraModel(cfg).eval()
+    ref_fb_long = model.frontend.fb_long.clone()
+    ref_fb_short = model.frontend.fb_short.clone()
+    ref_win_long = model.frontend.win_long.clone()
+    ref_win_short = model.frontend.win_short.clone()
+
+    for dt in (torch.bfloat16, torch.float16):
+        model.to(dtype=dt)
+        assert model.frontend.subband_weight.dtype == dt
+        assert model.frontend.fb_long.dtype == torch.float32
+        assert model.frontend.fb_short.dtype == torch.float32
+        assert model.frontend.win_long.dtype == torch.float32
+        assert model.frontend.win_short.dtype == torch.float32
+        assert torch.equal(model.frontend.fb_long, ref_fb_long)
+        assert torch.equal(model.frontend.fb_short, ref_fb_short)
+        assert torch.equal(model.frontend.win_long, ref_win_long)
+        assert torch.equal(model.frontend.win_short, ref_win_short)

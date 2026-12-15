@@ -156,6 +156,28 @@ class DualResMelBandFrontend(nn.Module):
         )
         self.out_norm = _FrontendRMSNorm(d_out)
 
+    _FP32_DSP_BUFFERS = ("fb_long", "fb_short", "win_long", "win_short")
+
+    def _apply(self, fn, recurse: bool = True):
+        # Preserve exact FP32 precision on STFT Hann windows and log-frequency filterbanks
+        # even when the parent model is cast to BF16/FP16 via `.to(dtype=...)`, `.bfloat16()`, or `.half()`.
+        orig_bufs = {
+            name: self._buffers[name]
+            for name in self._FP32_DSP_BUFFERS
+            if name in self._buffers and isinstance(self._buffers[name], torch.Tensor)
+        }
+        super()._apply(fn, recurse=recurse)
+        for name, orig in orig_bufs.items():
+            cur = self._buffers.get(name)
+            if not isinstance(cur, torch.Tensor):
+                continue
+            target_dev = cur.device
+            if orig.device.type != "meta" and target_dev.type != "meta":
+                self._buffers[name] = orig.to(device=target_dev, dtype=torch.float32)
+            elif cur.dtype != torch.float32:
+                self._buffers[name] = cur.to(dtype=torch.float32)
+        return self
+
     def forward(self, waveform: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Extract 50 Hz subband tokens, 100 Hz skip features, and 50 Hz band energy.
 
@@ -178,10 +200,10 @@ class DualResMelBandFrontend(nn.Module):
 
         t100 = cfg.frames_100hz
         fb_long_energy = _stft_log_energy(
-            ms, cfg.n_fft_long, cfg.hop_samples, t100, self.fb_long.float(), self.win_long
+            ms, cfg.n_fft_long, cfg.hop_samples, t100, self.fb_long.float(), self.win_long.float()
         )
         fb_short_energy = _stft_log_energy(
-            ms, cfg.n_fft_short, cfg.hop_samples, t100, self.fb_short.float(), self.win_short
+            ms, cfg.n_fft_short, cfg.hop_samples, t100, self.fb_short.float(), self.win_short.float()
         )
 
         log_long = torch.log(fb_long_energy + cfg.log_floor)
