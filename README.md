@@ -14,7 +14,7 @@
 
 ---
 
-**Notra** is an automatic music transcription model for polyphonic, multi-instrument audio. It runs locally in PyTorch on CUDA, Apple Silicon (MPS), and CPU, with automatic weight downloading from Hugging Face.
+**Notra** transcribes polyphonic, multi-instrument audio into MIDI, MPE, and JSON, capturing notes, velocities, sustain pedals, per-note pitch bends, and drums.
 
 ## Models
 
@@ -33,8 +33,6 @@ pip install git+https://github.com/cyfrit/notra.git
 *(Non-WAV/FLAC formats such as `.mp3` and `.m4a` require `ffmpeg` on `PATH`.)*
 
 ### CLI
-
-Weights are downloaded and cached automatically on first run:
 
 ```bash
 notra transcribe song.mp3 -o ./out -f midi,mpe,json
